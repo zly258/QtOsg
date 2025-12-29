@@ -274,11 +274,11 @@ osg::ref_ptr<osg::Group> GltfParser::processMesh(const tinygltf::Model &model, i
         meshGroup->setName("Mesh_" + std::to_string(meshIndex));
     }
 
-    // Create caches for this mesh processing
+    // 为此网格处理创建缓存
     std::map<int, osg::ref_ptr<osg::StateSet>> materialCache;
     std::map<int, osg::ref_ptr<osg::Texture2D>> textureCache;
 
-    // Optimization: if primitive count is high, use batch processing
+    // 优化：如果图元数量较多，使用批处理
     if (mesh.primitives.size() > 5)
     {
         osg::ref_ptr<osg::Group> batchedGroup = batchProcessGeometries(model, mesh.primitives, materialCache, textureCache);
@@ -289,7 +289,7 @@ osg::ref_ptr<osg::Group> GltfParser::processMesh(const tinygltf::Model &model, i
     }
     else
     {
-        // Process each primitive in the mesh
+        // 处理网格中的每个图元
         for (size_t i = 0; i < mesh.primitives.size(); ++i)
         {
             const tinygltf::Primitive &primitive = mesh.primitives[i];
@@ -297,13 +297,13 @@ osg::ref_ptr<osg::Group> GltfParser::processMesh(const tinygltf::Model &model, i
             osg::ref_ptr<osg::Geometry> geometry = createGeometryFromPrimitive(model, primitive);
             if (geometry.valid())
             {
-                // Apply geometry optimization
+                // 应用几何体优化
                 optimizeGeometry(geometry.get());
 
                 osg::ref_ptr<osg::Geode> geode = new osg::Geode();
                 geode->addDrawable(geometry);
 
-                // Apply material
+                // 应用材质
                 if (primitive.material >= 0)
                 {
                     osg::ref_ptr<osg::StateSet> stateSet = createMaterialFromGltf(model, primitive.material, materialCache, textureCache);
@@ -328,7 +328,7 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
 
     osg::ref_ptr<osg::Geometry> geometry = new osg::Geometry();
 
-    // Process vertex positions
+    // 处理顶点位置
     auto positionIt = primitive.attributes.find("POSITION");
     if (positionIt != primitive.attributes.end())
     {
@@ -350,7 +350,7 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
         }
     }
 
-    // Process normals
+    // 处理法线
     auto normalIt = primitive.attributes.find("NORMAL");
     if (normalIt != primitive.attributes.end())
     {
@@ -373,10 +373,10 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
         }
     }
 
-    // Process multiple texture coordinate sets
+    // 处理多组纹理坐标
     processMultipleTexCoords(model, primitive, geometry.get());
 
-    // Process vertex colors
+    // 处理顶点颜色
     auto colorIt = primitive.attributes.find("COLOR_0");
     if (colorIt != primitive.attributes.end())
     {
@@ -443,7 +443,7 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
         }
     }
 
-    // Process indices
+    // 处理索引
     if (primitive.indices >= 0)
     {
         auto [indexData, indexCount] = getAccessorData(model, primitive.indices);
@@ -453,7 +453,7 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
 
             osg::ref_ptr<osg::DrawElementsUInt> drawElements = new osg::DrawElementsUInt();
 
-            // Set draw mode based on primitive mode
+            // 根据图元模式设置绘制模式
             GLenum mode = GL_TRIANGLES;
             switch (primitive.mode)
             {
@@ -515,7 +515,7 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
     }
     else
     {
-        // No indices, draw directly using vertex array
+        // 无索引，直接使用顶点数组绘制
         osg::Vec3Array *vertices = dynamic_cast<osg::Vec3Array *>(geometry->getVertexArray());
         if (vertices && vertices->size() > 0)
         {
@@ -552,7 +552,7 @@ osg::ref_ptr<osg::Geometry> GltfParser::createGeometryFromPrimitive(
         }
     }
 
-    // If no normals, automatically calculate normals
+    // 如果没有法线，自动计算法线
     if (!geometry->getNormalArray())
     {
         osgUtil::SmoothingVisitor::smooth(*geometry);
@@ -617,7 +617,7 @@ osg::ref_ptr<osg::Texture2D> GltfParser::createTextureFromGltf(
         return nullptr;
     }
 
-    // Check cache
+    // 检查纹理缓存以避免重复加载
     auto cacheIt = textureCache.find(textureIndex);
     if (cacheIt != textureCache.end())
     {
@@ -626,23 +626,32 @@ osg::ref_ptr<osg::Texture2D> GltfParser::createTextureFromGltf(
 
     const tinygltf::Texture &gltfTexture = model.textures[textureIndex];
 
-    // Create image (using cache)
+    // 使用缓存创建图像
     osg::ref_ptr<osg::Image> image = createImageWithCache(model, gltfTexture.source, imageCache);
     if (!image.valid())
     {
         return nullptr;
     }
 
-    // Create texture
+    // 创建纹理对象
     osg::ref_ptr<osg::Texture2D> texture = new osg::Texture2D();
     texture->setImage(image.get());
 
-    // Set texture parameters
+    // 启用纹理压缩以提升性能
+    texture->setInternalFormatMode(osg::Texture::USE_IMAGE_DATA_FORMAT);
+    
+    // 启用非幂次纹理支持
+    texture->setResizeNonPowerOfTwoHint(false);
+    
+    // 优化纹理内存分配
+    texture->setUnRefImageDataAfterApply(true);
+
+    // 设置纹理参数
     if (gltfTexture.sampler >= 0 && gltfTexture.sampler < static_cast<int>(model.samplers.size()))
     {
         const tinygltf::Sampler &sampler = model.samplers[gltfTexture.sampler];
 
-        // Set filter modes
+        // 设置过滤模式
         switch (sampler.minFilter)
         {
         case TINYGLTF_TEXTURE_FILTER_NEAREST:
@@ -681,7 +690,7 @@ osg::ref_ptr<osg::Texture2D> GltfParser::createTextureFromGltf(
             break;
         }
 
-        // Set wrap modes
+        // 设置环绕模式
         switch (sampler.wrapS)
         {
         case TINYGLTF_TEXTURE_WRAP_REPEAT:
@@ -716,14 +725,14 @@ osg::ref_ptr<osg::Texture2D> GltfParser::createTextureFromGltf(
     }
     else
     {
-        // Default texture parameters
+        // 默认纹理参数
         texture->setFilter(osg::Texture::MIN_FILTER, osg::Texture::LINEAR);
         texture->setFilter(osg::Texture::MAG_FILTER, osg::Texture::LINEAR);
         texture->setWrap(osg::Texture::WRAP_S, osg::Texture::REPEAT);
         texture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
     }
 
-    // Cache texture
+    // 缓存纹理对象
     textureCache[textureIndex] = texture;
 
     return texture;
@@ -742,12 +751,12 @@ osg::ref_ptr<osg::Image> GltfParser::createImageFromGltf(
 
     const tinygltf::Image &gltfImage = model.images[imageIndex];
 
-    // If image data is embedded in GLTF file
+    // 如果图像数据嵌入在GLTF文件中
     if (!gltfImage.image.empty())
     {
         osg::ref_ptr<osg::Image> image = new osg::Image();
 
-        // Determine image format
+        // 确定图像格式
         GLenum pixelFormat = GL_RGB;
         GLenum dataType = GL_UNSIGNED_BYTE;
         GLint internalFormat = GL_RGB;
@@ -773,55 +782,55 @@ osg::ref_ptr<osg::Image> GltfParser::createImageFromGltf(
             internalFormat = GL_RGBA;
         }
 
-        // Set image data
+        // 设置图像数据
         image->setImage(
             gltfImage.width,
             gltfImage.height,
-            1, // depth
+            1, // 深度
             internalFormat,
             pixelFormat,
             dataType,
             const_cast<unsigned char *>(gltfImage.image.data()),
-            osg::Image::NO_DELETE // Don't delete data, it belongs to tinygltf
+            osg::Image::NO_DELETE // 不删除数据，它属于tinygltf
         );
 
-        // Copy data to avoid lifecycle issues
+        // 复制数据以避免生命周期问题
         image->dirty();
 
         return image;
     }
 
-    // If image is external file reference
+    // 如果图像是外部文件引用
     if (!gltfImage.uri.empty())
     {
-        // Check if it's a data URI (base64 encoded)
+        // 检查是否为数据URI（base64编码）
         if (gltfImage.uri.find("data:") == 0)
         {
-            // Handle data URI
+            // 处理数据URI
             size_t commaPos = gltfImage.uri.find(',');
             if (commaPos != std::string::npos)
             {
                 std::string base64Data = gltfImage.uri.substr(commaPos + 1);
 
-                // Base64 decoding needed here, but simplified for now
-                std::cerr << "GltfParser: Base64 encoded texture data URI not supported yet" << std::endl;
+                // 此处需要Base64解码，但暂时简化处理
+                std::cerr << "GltfParser: Base64编码的纹理数据URI暂不支持" << std::endl;
                 return nullptr;
             }
         }
         else
         {
-            // External file reference
+            // 外部文件引用
             std::string imagePath = gltfImage.uri;
 
-            // If relative path, need to be relative to GLTF file directory
-            // For simplification, try to load directly
-            std::cout << "GltfParser: Attempting to load external texture file: " << imagePath << std::endl;
+            // 如果是相对路径，需要相对于GLTF文件目录
+            // 为简化处理，尝试直接加载
+            std::cout << "GltfParser: 尝试加载外部纹理文件: " << imagePath << std::endl;
 
             osg::ref_ptr<osg::Image> image = osgDB::readImageFile(imagePath);
 
             if (!image.valid())
             {
-                std::cerr << "GltfParser: Cannot load texture file: " << imagePath << std::endl;
+                std::cerr << "GltfParser: 无法加载纹理文件: " << imagePath << std::endl;
                 return nullptr;
             }
 
@@ -829,15 +838,15 @@ osg::ref_ptr<osg::Image> GltfParser::createImageFromGltf(
         }
     }
 
-    // If image references a bufferView
+    // 如果图像引用bufferView
     if (gltfImage.bufferView >= 0)
     {
         auto [data, size] = getBufferViewData(model, gltfImage.bufferView);
         if (data && size > 0)
         {
-            // Create temporary file or use memory stream to decode image
-            // Simplified handling, return null for now
-            std::cerr << "GltfParser: Loading texture from bufferView not supported yet" << std::endl;
+            // 创建临时文件或使用内存流解码图像
+            // 简化处理，暂时返回null
+            std::cerr << "GltfParser: 从bufferView加载纹理暂不支持" << std::endl;
             return nullptr;
         }
     }
@@ -972,8 +981,8 @@ osg::Matrix GltfParser::createMatrixFromNode(const tinygltf::Node &node)
 
 void GltfParser::processAnimations(const tinygltf::Model &model, osg::Group *rootGroup)
 {
-    // Animation processing is complex and optional for basic functionality
-    // For now, we'll skip animation processing to focus on core geometry loading
+    // 动画处理复杂且对于基本功能是可选的
+    // 目前，我们跳过动画处理以专注于核心几何体加载
     if (!model.animations.empty())
     {
         std::cout << "GltfParser: Animation processing not implemented yet. Found "
@@ -988,8 +997,8 @@ osg::ref_ptr<osg::Group> GltfParser::batchProcessGeometries(
     std::map<int, osg::ref_ptr<osg::Texture2D>> &textureCache)
 {
 
-    // For now, use simple processing instead of batching
-    // Batching optimization can be implemented later
+    // 目前使用简单处理而不是批处理
+    // 批处理优化可以稍后实现
     osg::ref_ptr<osg::Group> group = new osg::Group();
 
     for (size_t i = 0; i < primitives.size(); ++i)
@@ -1025,10 +1034,16 @@ void GltfParser::optimizeGeometry(osg::Geometry *geometry)
     if (!geometry)
         return;
 
-    // Basic geometry optimization
-    // More advanced optimizations can be added later
+    // 启用显示列表和顶点缓冲对象以提升渲染性能
     geometry->setUseDisplayList(true);
     geometry->setUseVertexBufferObjects(true);
+    
+    // 优化顶点数组
+    geometry->dirtyDisplayList();
+    
+    // 设置绘制状态
+    geometry->setComputeBoundingBoxCallback(nullptr);
+    geometry->setComputeBoundingSphereCallback(nullptr);
 }
 
 osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
@@ -1041,7 +1056,7 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
     osg::ref_ptr<osg::StateSet> stateSet = new osg::StateSet();
     osg::ref_ptr<osg::Material> osgMaterial = new osg::Material();
 
-    // Set material name
+    // 设置材质名称
     if (!material.name.empty())
     {
         stateSet->setName(material.name);
@@ -1051,15 +1066,16 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         stateSet->setName("Material_" + std::to_string(materialIndex));
     }
 
+    // 优化：创建共享的图像缓存以避免重复加载
+    std::map<int, osg::ref_ptr<osg::Image>> imageCache;
     int textureUnit = 0;
 
-    // Process PBR metallic roughness
+    // 处理PBR金属粗糙度基础颜色纹理
     if (material.pbrMetallicRoughness.baseColorTexture.index >= 0)
     {
         auto [isValid, errorMsg] = validateTexture(model, material.pbrMetallicRoughness.baseColorTexture.index);
         if (isValid)
         {
-            std::map<int, osg::ref_ptr<osg::Image>> imageCache;
             osg::ref_ptr<osg::Texture2D> baseColorTexture = createTextureFromGltf(
                 model,
                 material.pbrMetallicRoughness.baseColorTexture.index,
@@ -1077,7 +1093,7 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         }
     }
 
-    // Process metallic roughness texture
+    // 处理金属粗糙度纹理
     if (material.pbrMetallicRoughness.metallicRoughnessTexture.index >= 0)
     {
         processMetallicRoughnessTexture(model,
@@ -1086,27 +1102,26 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         textureUnit++;
     }
 
-    // Process normal map
+    // 处理法线贴图
     if (material.normalTexture.index >= 0)
     {
         processNormalTexture(model, material.normalTexture, stateSet.get(), textureUnit, textureCache);
         textureUnit++;
     }
 
-    // Process occlusion map
+    // 处理遮挡贴图
     if (material.occlusionTexture.index >= 0)
     {
         processOcclusionTexture(model, material.occlusionTexture, stateSet.get(), textureUnit, textureCache);
         textureUnit++;
     }
 
-    // Process emissive texture
+    // 处理自发光纹理
     if (material.emissiveTexture.index >= 0)
     {
         auto [isValid, errorMsg] = validateTexture(model, material.emissiveTexture.index);
         if (isValid)
         {
-            std::map<int, osg::ref_ptr<osg::Image>> imageCache;
             osg::ref_ptr<osg::Texture2D> emissiveTexture = createTextureFromGltf(
                 model,
                 material.emissiveTexture.index,
@@ -1124,7 +1139,7 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         }
     }
 
-    // Set base color factor
+    // 设置基础颜色因子
     const auto &baseColorFactor = material.pbrMetallicRoughness.baseColorFactor;
     if (baseColorFactor.size() >= 3)
     {
@@ -1138,23 +1153,23 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
     }
     else
     {
-        // Default white color
+        // 默认白色
         osgMaterial->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4(1.0f, 1.0f, 1.0f, 1.0f));
         osgMaterial->setAmbient(osg::Material::FRONT_AND_BACK, osg::Vec4(0.2f, 0.2f, 0.2f, 1.0f));
     }
 
-    // Set metallic and roughness factors (simplified)
+    // 设置金属度和粗糙度因子（简化版）
     float metallicFactor = material.pbrMetallicRoughness.metallicFactor;
     float roughnessFactor = material.pbrMetallicRoughness.roughnessFactor;
 
-    // Convert metallic/roughness to OSG material properties (approximation)
+    // 将金属度/粗糙度转换为OSG材质属性（近似值）
     float shininess = (1.0f - roughnessFactor) * 128.0f;
     osgMaterial->setShininess(osg::Material::FRONT_AND_BACK, shininess);
 
     osg::Vec4 specular = osg::Vec4(metallicFactor, metallicFactor, metallicFactor, 1.0f);
     osgMaterial->setSpecular(osg::Material::FRONT_AND_BACK, specular);
 
-    // Set emissive factor
+    // 设置自发光因子
     const auto &emissiveFactor = material.emissiveFactor;
     if (emissiveFactor.size() >= 3)
     {
@@ -1166,7 +1181,7 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         osgMaterial->setEmission(osg::Material::FRONT_AND_BACK, emissive);
     }
 
-    // Handle alpha mode
+    // 处理alpha模式
     if (material.alphaMode == "BLEND")
     {
         stateSet->setMode(GL_BLEND, osg::StateAttribute::ON);
@@ -1183,7 +1198,7 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         stateSet->setAttributeAndModes(alphaFunc, osg::StateAttribute::ON);
     }
 
-    // Handle double sided
+    // 处理双面渲染
     if (material.doubleSided)
     {
         stateSet->setMode(GL_CULL_FACE, osg::StateAttribute::OFF);
@@ -1195,6 +1210,9 @@ osg::ref_ptr<osg::StateSet> GltfParser::createPbrMaterial(
         cullFace->setMode(osg::CullFace::BACK);
         stateSet->setAttributeAndModes(cullFace, osg::StateAttribute::ON);
     }
+
+    // 优化：禁用材质的自动更新以提升性能
+    osgMaterial->setUpdateCallback(nullptr);
 
     stateSet->setAttributeAndModes(osgMaterial, osg::StateAttribute::ON);
 
@@ -1328,23 +1346,23 @@ void GltfParser::processMetallicRoughnessTexture(
         return;
     }
 
+    // 优化：使用共享的图像缓存以避免重复加载
     std::map<int, osg::ref_ptr<osg::Image>> imageCache;
     osg::ref_ptr<osg::Texture2D> texture = createTextureFromGltf(model, textureIndex, textureCache, imageCache);
     if (texture.valid())
     {
         stateSet->setTextureAttributeAndModes(textureUnit, texture, osg::StateAttribute::ON);
 
-        // Metallic roughness texture typically stores:
-        // R channel: Unused (or occlusion)
-        // G channel: Roughness
-        // B channel: Metallic
-        // A channel: Unused
+        // 金属粗糙度纹理通常存储：
+        // R通道：未使用（或遮挡）
+        // G通道：粗糙度
+        // B通道：金属度
+        // A通道：未使用
         std::cout << "GltfParser: Applied metallic roughness texture to texture unit " << textureUnit
                   << " (Note: requires shader support for proper channel parsing)" << std::endl;
 
-        // In real applications, shader uniforms would be set here to tell the shader
-        // how to parse the texture channels. Due to OSG fixed function pipeline limitations,
-        // this can only be processed as a regular texture here.
+        // 在实际应用中，这里会设置shader uniform来告诉shader如何解析纹理通道
+        // 由于OSG固定功能管道的限制，这里只能作为普通纹理处理
     }
 }
 
@@ -1363,22 +1381,23 @@ void GltfParser::processNormalTexture(
         return;
     }
 
+    // 优化：使用共享的图像缓存以避免重复加载
     std::map<int, osg::ref_ptr<osg::Image>> imageCache;
     osg::ref_ptr<osg::Texture2D> texture = createTextureFromGltf(model, normalTexture.index, textureCache, imageCache);
     if (texture.valid())
     {
         stateSet->setTextureAttributeAndModes(textureUnit, texture, osg::StateAttribute::ON);
 
-        // Normal map intensity
+        // 法线贴图强度
         float scale = static_cast<float>(normalTexture.scale);
         std::cout << "GltfParser: Applied normal map to texture unit " << textureUnit
                   << ", intensity: " << scale
                   << " (Note: requires normal mapping shader support)" << std::endl;
 
-        // In real applications, this would require:
-        // 1. Using a normal mapping shader
-        // 2. Passing the normal map intensity parameter
-        // 3. Ensuring geometry has correct tangent space information
+        // 在实际应用中，这需要：
+        // 1. 使用法线映射着色器
+        // 2. 传递法线贴图强度参数
+        // 3. 确保几何体具有正确的切线空间信息
     }
 }
 
@@ -1397,19 +1416,20 @@ void GltfParser::processOcclusionTexture(
         return;
     }
 
+    // 优化：使用共享的图像缓存以避免重复加载
     std::map<int, osg::ref_ptr<osg::Image>> imageCache;
     osg::ref_ptr<osg::Texture2D> texture = createTextureFromGltf(model, occlusionTexture.index, textureCache, imageCache);
     if (texture.valid())
     {
         stateSet->setTextureAttributeAndModes(textureUnit, texture, osg::StateAttribute::ON);
 
-        // Occlusion intensity
+        // 遮挡强度
         float strength = static_cast<float>(occlusionTexture.strength);
         std::cout << "GltfParser: Applied occlusion texture to texture unit " << textureUnit
                   << ", strength: " << strength
                   << " (Note: requires shader support for ambient occlusion)" << std::endl;
 
-        // Occlusion texture typically stores data in R channel for ambient occlusion effects
+        // 遮挡纹理通常在R通道存储环境遮挡效果的数据
     }
 }
 

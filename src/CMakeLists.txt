@@ -1,5 +1,6 @@
 set(SOURCES
     view/OSGWidget.cpp
+    view/WaitDialog.cpp
     view/MainWindow.cpp
     main.cpp
     ../resources/resources.qrc
@@ -7,6 +8,7 @@ set(SOURCES
 
 set(HEADERS
     view/OSGWidget.h
+    view/WaitDialog.h
     view/MainWindow.h
 )
 

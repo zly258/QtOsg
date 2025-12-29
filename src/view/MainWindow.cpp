@@ -1,8 +1,14 @@
 #include "MainWindow.h"
 #include "OSGWidget.h"
+#include "WaitDialog.h"
+#include <QApplication>
 #include <QMenuBar>
 #include <QFileDialog>
 #include <QStatusBar>
+#include <QTimer>
+#include <QMessageBox>
+#include <QFileInfo>
+#include <QDebug>
 #include <functional>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -37,13 +43,68 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* fileMenu = menuBar()->addMenu(QString("文件"));
     auto* openAct = fileMenu->addAction(QString("打开..."));
     connect(openAct, &QAction::triggered, this, [this]() {
+        // 从设置中读取上次打开的目录
+        QString lastDir = _settings.value("lastOpenDir", QString()).toString();
         QString filters = QString("3D 模型文件 (*.osg *.osgt *.ive *.obj *.gltf *.glb *.lmb);;所有文件 (*.*)");
-        QString path = QFileDialog::getOpenFileName(this, QString("打开模型"), QString(), filters);
+        QString path = QFileDialog::getOpenFileName(this, QString("打开模型"), lastDir, filters);
         if (path.isEmpty()) return;
-        if (auto* v = qobject_cast<OSGWidget*>(centralWidget())) {
-            if (v->loadModel(path)) {
-                buildTree(v->currentNode());
-            }
+        
+        // 保存当前目录
+        _settings.setValue("lastOpenDir", QFileInfo(path).absolutePath());
+        
+        try {
+            // 创建并显示等待对话框（堆上创建，避免生命周期问题）
+            auto* waitDialog = new WaitDialog(this);
+            waitDialog->setAttribute(Qt::WA_DeleteOnClose);
+            waitDialog->setMessage(QString("正在加载模型: %1").arg(QFileInfo(path).fileName()));
+            waitDialog->setProgress(10);
+            waitDialog->show();
+            QApplication::processEvents();
+            
+            // 使用定时器延迟加载，让等待对话框有时间显示
+            QTimer::singleShot(100, this, [this, path, waitDialog]() {
+                try {
+                    waitDialog->updateProgress(QString("正在解析模型文件..."), 30);
+                    QApplication::processEvents();
+                    
+                    if (auto* v = qobject_cast<OSGWidget*>(centralWidget())) {
+                        waitDialog->updateProgress(QString("正在构建场景图..."), 50);
+                        QApplication::processEvents();
+                        
+                        if (v->loadModel(path)) {
+                            waitDialog->updateProgress(QString("正在构建节点树..."), 80);
+                            QApplication::processEvents();
+                            buildTree(v->currentNode());
+                            
+                            waitDialog->updateProgress(QString("加载完成！"), 100);
+                            QApplication::processEvents();
+                            
+                            // 延迟关闭对话框
+                            QTimer::singleShot(500, waitDialog, &WaitDialog::closeDialog);
+                        } else {
+                            waitDialog->setMessage(QString("加载失败: %1").arg(QFileInfo(path).fileName()));
+                            waitDialog->setProgress(0);
+                            QTimer::singleShot(2000, waitDialog, &WaitDialog::closeDialog);
+                        }
+                    }
+                } catch (const std::exception& e) {
+                    qCritical() << "加载模型时发生异常:" << e.what();
+                    waitDialog->setMessage(QString("加载失败: %1").arg(e.what()));
+                    waitDialog->setProgress(0);
+                    QTimer::singleShot(2000, waitDialog, &WaitDialog::closeDialog);
+                } catch (...) {
+                    qCritical() << "加载模型时发生未知异常";
+                    waitDialog->setMessage(QString("加载失败: 未知错误"));
+                    waitDialog->setProgress(0);
+                    QTimer::singleShot(2000, waitDialog, &WaitDialog::closeDialog);
+                }
+            });
+        } catch (const std::exception& e) {
+            qCritical() << "创建等待对话框时发生异常:" << e.what();
+            QMessageBox::critical(this, QString("错误"), QString("无法加载模型: %1").arg(e.what()));
+        } catch (...) {
+            qCritical() << "创建等待对话框时发生未知异常";
+            QMessageBox::critical(this, QString("错误"), QString("无法加载模型: 未知错误"));
         }
     });
 
