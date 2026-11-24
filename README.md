@@ -1,227 +1,168 @@
-# QtOSG 3D模型浏览器
+<p align="center">
+  <img src="./resources/icons/app_icon.svg" width="128" alt="QtOsg application icon">
+</p>
 
-一个基于Qt和OpenSceneGraph(OSG)的轻量级3D模型浏览器，支持多种3D文件格式的查看和操作。
+<h1 align="center">QtOsg</h1>
 
-![QtOSG](https://img.shields.io/badge/Qt-5.14.2+-green.svg)
-![OSG](https://img.shields.io/badge/OSG-3.6.5+-blue.svg)
-![CMake](https://img.shields.io/badge/CMake-3.14+-blue.svg)
-![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+<p align="center">Lightweight desktop 3D model viewer built with Qt 5 and OpenSceneGraph, with custom LMB and glTF/GLB reader plugins.</p>
 
-## 功能特性
+<p align="center">
+  <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-- 🎯 **多格式支持**：支持LMB、GLTF/GLB、OSG、OSGT、IVE、OBJ等3D模型格式
-- 🖥️ **现代化界面**：基于Qt的现代化用户界面，支持中文本地化
-- 🌳 **场景结构树**：可视化显示3D场景的层级结构，支持节点选择
-- 🔍 **交互式操作**：支持模型旋转、缩放、平移等操作
-- 📊 **性能监控**：实时显示帧率和内存使用情况
-- ⚙️ **灵活设置**：支持正交/透视视图切换，多种标准视图
-- 🎨 **渲染控制**：支持线框模式、背面剔除、光照开关
-- 📝 **属性查看**：显示选中节点的详细属性信息
+<p align="center">
+  <img src="https://img.shields.io/badge/C%2B%2B-17-3776AB?style=flat-square" alt="C++17"> <img src="https://img.shields.io/badge/Qt-5.14.2%2B-3776AB?style=flat-square" alt="Qt 5.14.2+"> <img src="https://img.shields.io/badge/OpenSceneGraph-3.6.5-3776AB?style=flat-square" alt="OpenSceneGraph 3.6.5"> <img src="https://img.shields.io/badge/CMake-3.14%2B-3776AB?style=flat-square" alt="CMake 3.14+"> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-4B5563?style=flat-square" alt="Platform: Windows and Linux">
+</p>
 
-## 项目结构
+QtOsg (`LMBModelViewer`) embeds an OpenSceneGraph rendering viewport inside a Qt 5 main window to inspect 3D models, browse scene graph hierarchies, pick and highlight geometry nodes, and switch projection or rendering states interactively. It ships with custom `osgDB` plugins for `.lmb` and `.gltf`/`.glb` formats alongside OpenSceneGraph's built-in readers.
 
-```
-QtOsg/
-├── CMakeLists.txt          # 主CMake配置文件
-├── README.md               # 项目说明文档
-├── src/                    # 源代码目录
-│   ├── CMakeLists.txt      # 源码CMake配置
-│   ├── main.cpp            # 应用程序入口
-│   └── view/               # 界面相关代码
-│       ├── MainWindow.h/cpp    # 主窗口实现
-│       └── OSGWidget.h/cpp     # OSG渲染组件
-├── plugins/                # OSG插件目录
-│   ├── CMakeLists.txt      # 插件CMake配置
-│   ├── osgdb_gltf/         # GLTF格式插件
-│   │   ├── ReaderWriterGLTF.h/cpp
-│   │   ├── GltfParser.h/cpp
-│   │   └── CMakeLists.txt
-│   └── osgdb_lmb/          # LMB格式插件
-│       ├── ReaderWriterLMB.h/cpp
-│       ├── LmbParser.h/cpp
-│       └── CMakeLists.txt
-├── resources/              # 资源文件
-│   ├── icons/              # 图标资源
-│   │   ├── app_icon.svg
-│   │   ├── geode.svg
-│   │   ├── geometry_multiple.svg
-│   │   ├── geometry_single.svg
-│   │   └── scene_root.svg
-│   ├── qt_zh_CN.qm         # Qt中文翻译
-│   ├── qtbase_zh_CN.qm     # Qt基础中文翻译
-│   └── resources.qrc       # 资源配置文件
-└── third-party/            # 第三方库
-    ├── glfw/               # GLFW库
-    ├── imgui/              # Dear ImGui库
-    └── tinygltf/           # GLTF解析库
+## Highlights
+
+| Highlight | Why it matters |
+|---|---|
+| Multi-format 3D loading | Opens `.lmb`, `.gltf`, `.glb`, `.osg`, `.osgt`, `.ive`, and `.obj` models through `osgDB::Registry` and bundled custom plugins (`osgdb_lmb`, `osgdb_gltf`). |
+| Embedded OSG OpenGL viewport | Integrates `osgViewer::Viewer` into `QOpenGLWidget` with 4x MSAA, `TrackballManipulator`, orthographic/perspective switching, and six standard camera views. |
+| Scene hierarchy and node picking | Displays the loaded `osg::Node` tree in a left dock and lets you left-click geometry in the viewport to highlight it in red and inspect its properties. |
+| Real-time rendering controls | Toggles wireframe (`W`), backface culling (`B`), lighting (`L`), and OSG performance statistics (`S`) directly from the keyboard, plus live FPS and memory readouts in the status bar. |
+| Extensible OSG plugin layout | Isolates format parsers under `plugins/` so additional `osgdb_*` readers can be compiled into `osgPlugins-3.6.5` and loaded at startup. |
+
+## Architecture
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                        MainWindow (QMainWindow)                      │
+│  ┌────────────────┐  ┌──────────────────────┐  ┌──────────────────┐  │
+│  │  Scene Tree    │  │      OSGWidget       │  │ Properties Panel │  │
+│  │  (QTreeView)   │◀─│   (QOpenGLWidget)    │─▶│   (QTextEdit)    │  │
+│  └────────────────┘  │  osgViewer::Viewer   │  └──────────────────┘  │
+│                      │  Trackball / Picking │                        │
+│                      └──────────┬───────────┘                        │
+│                                 │ osgDB::readNodeFile                │
+└─────────────────────────────────┼────────────────────────────────────┘
+                                  ▼
+                    ┌───────────────────────────┐
+                    │      osgDB::Registry      │
+                    └──────┬──────┬──────┬──────┘
+                           │      │      │
+             ┌─────────────┘      │      └─────────────┐
+             ▼                    ▼                    ▼
+    ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
+    │    osgdb_lmb    │  │   osgdb_gltf    │  │  OSG Built-in   │
+    │ ReaderWriterLMB │  │ReaderWriterGLTF │  │     Plugins     │
+    │   (LmbParser)   │  │ (GltfParser +   │  │ (osg/osgt/ive/  │
+    │                 │  │    tinygltf)    │  │      obj)       │
+    └─────────────────┘  └─────────────────┘  └─────────────────┘
 ```
 
-## 构建要求
+- **`src/main.cpp`**: Preloads `osgdb_lmb` and `osgdb_gltf` via `osgDB::Registry::instance()->loadLibrary(...)` and launches `MainWindow`.
+- **`MainWindow` (`src/view/MainWindow.h`, `src/view/MainWindow.cpp`)**: Manages menus, the central `OSGWidget`, the left scene-tree dock, the right node-properties dock, and the status bar showing FPS and memory usage (working set via Windows `Psapi`; `0.0 MB` on non-Windows).
+- **`OSGWidget` (`src/view/OSGWidget.h`, `src/view/OSGWidget.cpp`)**: Hosts `osgViewer::Viewer` on `osgViewer::GraphicsWindowEmbedded`, handles camera navigation, orthographic/perspective projection, ray-based node picking (`osgUtil::LineSegmentIntersector`), red selection highlight, and render-state toggles.
+- **`plugins/`**: Contains `osgdb_lmb` (`ReaderWriterLMB`, `LmbParser`), `osgdb_gltf` (`ReaderWriterGLTF`, `GltfParser` backed by `third-party/tinygltf`), and shared `PluginLogger`.
 
-### 系统要求
-- Windows 10/11 或 Linux
-- CMake 3.14+
-- C++17 兼容编译器 (推荐MSVC 2017+)
+## Quick Install
 
-### 依赖库
-- Qt 5.14.2+ (Core, Gui, Widgets, OpenGL, Svg组件)
-- OpenSceneGraph 3.6.5+ (osg, osgDB, osgGA, osgUtil, osgViewer, osgText, osgAnimation)
+### Prerequisites
 
-## 构建步骤
+- **OS**: Windows 10/11 or Linux
+- **Compiler**: C++17-compatible compiler (MSVC 2017+ recommended on Windows)
+- **Build tool**: CMake 3.14+
+- **Qt 5**: 5.14.2+ (`Core`, `Gui`, `Widgets`, `OpenGL`, `Svg`)
+- **OpenSceneGraph**: 3.6.5 (`osg`, `osgDB`, `osgGA`, `osgUtil`, `osgViewer`, `osgText`, `osgAnimation`)
 
-1. **配置环境变量**
-   ```bash
-   # 设置Qt路径
-   set QT_DIR=D:/tools/QT/5.14.2/msvc2017_64
-   
-   # 设置OSG路径  
-   set OSG_DIR=D:/tools/OSG/OpenSceneGraph-3.6.5-debug
-   ```
+### Build from Source
 
-2. **生成构建文件**
-   ```bash
-   mkdir build
-   cd build
-   cmake .. -DQT_DIR="D:/tools/QT/5.14.2/msvc2017_64" -DOSG_DIR="D:/tools/OSG/OpenSceneGraph-3.6.5-debug"
-   ```
+```bash
+git clone https://github.com/zly258/QtOsg.git
+cd QtOsg
+mkdir build && cd build
+cmake .. -DQT_DIR="<path-to-qt5>" -DOSG_DIR="<path-to-osg-3.6.5>"
+cmake --build . --config Release
+```
 
-3. **编译项目**
-   ```bash
-   cmake --build . --config Release
-   ```
+On Windows, example paths matching the default CMake cache entries are:
 
-4. **运行程序**
-   ```bash
-   # Windows
-   cd build/Release
-   LMBModelViewer.exe
-   
-   # Linux
-   cd build
-   ./LMBModelViewer
-   ```
+```powershell
+cmake .. -DQT_DIR="D:/tools/QT/5.14.2/msvc2017_64" -DOSG_DIR="D:/tools/OSG/OpenSceneGraph-3.6.5-debug"
+cmake --build . --config Release
+```
 
-## 使用说明
+The build produces the `LMBModelViewer` executable and compiles `osgdb_lmb` and `osgdb_gltf` into `<build-dir>/osgPlugins-3.6.5`.
 
-### 基本操作
+## Quick Start
 
-1. **启动应用**：运行生成的可执行文件
-2. **打开模型**：通过"文件"菜单或快捷键打开3D模型文件
-3. **视图操作**：
-   - 鼠标左键：旋转视图
-   - 鼠标右键：平移视图  
-   - 鼠标滚轮：缩放视图
-   - 鼠标中键：平移视图（替代右键）
-4. **场景管理**：通过左侧结构树查看和选择场景对象
-5. **属性查看**：选中节点后，右侧面板显示详细属性
+1. Ensure the Qt 5 and OpenSceneGraph runtime libraries (and `osgPlugins-3.6.5`) are discoverable on your system `PATH` / library path.
+2. Launch the viewer from the build output directory:
 
-### 高级功能
+```bash
+# Windows (MSVC multi-config)
+./src/Release/LMBModelViewer.exe
 
-1. **视图切换**：
-   - 正交视图/透视视图切换
-   - 六种标准视图：前视、后视、左视、右视、顶视、底视
+# Linux
+./src/LMBModelViewer
+```
 
-2. **渲染控制**：
-   - W键：切换线框模式
-   - B键：切换背面剔除
-   - L键：切换光照
-   - S键：显示统计信息
+3. Open a model via **File -> Open...** (`文件 -> 打开...`) and select any supported 3D file (`.lmb`, `.gltf`, `.glb`, `.osg`, `.osgt`, `.ive`, or `.obj`).
+4. Inspect the model:
+   - The 3D model renders in the central viewport (orthographic projection is enabled by default).
+   - The left **Model Structure** (`模型结构`) dock expands the loaded `osg::Node` hierarchy.
+   - Left-clicking a mesh highlights the picked `osg::Geode` in red and populates the right **Properties** (`属性`) dock with node name, class, translation, vertex/primitive-set counts, diffuse material, and texture unit count.
 
-3. **节点选择**：
-   - 左键点击模型选择节点
-   - 选中节点高亮显示（红色）
-   - 属性面板显示节点详细信息
+## Controls and Supported Formats
 
-## 支持的格式
+### Supported Formats
 
-- **LMB格式**：专有3D模型格式
-- **GLTF/GLB**：标准3D传输格式
-- **OSG/OSGT**：OpenSceneGraph原生格式
-- **IVE**：OpenSceneGraph二进制格式
-- **OBJ**：Wavefront 3D对象格式
+| Format | Extensions | Reader |
+|---|---|---|
+| LMB | `.lmb` | Custom `osgdb_lmb` plugin (`ReaderWriterLMB` / `LmbParser`) |
+| glTF / GLB | `.gltf`, `.glb` | Custom `osgdb_gltf` plugin (`ReaderWriterGLTF` / `GltfParser` + `tinygltf`) |
+| OpenSceneGraph native | `.osg`, `.osgt`, `.ive` | OpenSceneGraph built-in plugins |
+| Wavefront OBJ | `.obj` | OpenSceneGraph built-in plugin |
 
-## 技术架构
+### Mouse and Keyboard Controls
 
-### 核心组件
+| Input | Action |
+|---|---|
+| Left-button drag | Rotate camera (`TrackballManipulator`) |
+| Left-button click | Pick node at cursor, highlight in red, and show properties |
+| Middle-button drag | Pan camera |
+| Right-button drag | Forwarded to `TrackballManipulator` (zoom in perspective mode) |
+| Mouse wheel | Zoom view (adjusts orthographic scale or perspective scroll) |
+| `W` | Toggle wireframe polygon mode |
+| `B` | Toggle backface culling |
+| `L` | Toggle OpenGL lighting |
+| `S` | Toggle OSG `StatsHandler` overlay |
 
-1. **MainWindow**：主窗口类，负责整体UI布局和菜单管理
-   - 集成OSGWidget作为中央渲染窗口
-   - 左侧停靠窗口显示场景结构树
-   - 右侧停靠窗口显示节点属性
-   - 底部状态栏显示性能统计
+### Menu Actions
 
-2. **OSGWidget**：OpenGL渲染组件，基于QOpenGLWidget
-   - 集成OSG渲染引擎
-   - 处理鼠标和键盘交互
-   - 实现模型加载和场景管理
-   - 提供节点选择和高亮功能
+- **File (`文件`)**: `Open...` (`打开...`) to load a 3D model.
+- **View (`视图`)**: Toggle `Orthographic View` (`正交视图`) and switch between six standard views (`Front`, `Back`, `Left`, `Right`, `Top`, `Bottom`).
+- **Scene (`场景`)**: `Clear Scene` (`清空场景`) to remove loaded nodes and reset selection.
 
-3. **插件系统**：支持多种3D文件格式
-   - ReaderWriterLMB：LMB格式插件
-   - ReaderWriterGLTF：GLTF/GLB格式插件
+## Configuration and Plugin Extension
 
-### 渲染特性
+### CMake Path Variables
 
-- 多重采样抗锯齿（MSAA 4x）
-- 正交和透视投影支持
-- 自适应场景缩放
-- 节点拾取和高亮
-- 实时性能监控
+Root [`CMakeLists.txt`](./CMakeLists.txt) exposes two cache paths:
 
-## 开发说明
-
-### 代码规范
-- 使用C++17标准
-- 遵循Qt和OSG的命名规范
-- 类和方法使用中文注释说明
-
-### 插件开发
-项目支持OSG插件扩展，可在`plugins/`目录下添加新的文件格式支持：
-1. 创建新的插件目录（如osgdb_xxx）
-2. 实现ReaderWriter接口
-3. 在plugins/CMakeLists.txt中添加子目录
-4. 在main.cpp中注册插件
-
-### 自定义构建
-可以通过修改CMakeLists.txt中的路径变量来适应不同的开发环境：
 ```cmake
-set(QT_DIR "你的Qt路径" CACHE PATH "Qt5 root path")
-set(OSG_DIR "你的OSG路径" CACHE PATH "OSG root path")
+set(QT_DIR "D:/tools/QT/5.14.2/msvc2017_64" CACHE PATH "Qt5 root path")
+set(OSG_DIR "D:/tools/OSG/OpenSceneGraph-3.6.5-debug" CACHE PATH "OSG root path")
 ```
 
-## 许可证
+Note on Windows post-build plugin copy: [`plugins/osgdb_lmb/CMakeLists.txt`](./plugins/osgdb_lmb/CMakeLists.txt) and [`plugins/osgdb_gltf/CMakeLists.txt`](./plugins/osgdb_gltf/CMakeLists.txt) define `OSG_PLUGIN_DIR` (`D:/tools/OSG/OpenSceneGraph-3.6.5-debug/bin/osgPlugins-3.6.5`) and run a `POST_BUILD` step on `WIN32` to copy each built plugin DLL into that directory. Update `OSG_PLUGIN_DIR` if your local OSG installation uses a different path.
 
-本项目基于MIT许可证开源。详见[LICENSE](LICENSE)文件。
+### Adding a Custom OSG Plugin
 
-## 贡献
+1. Create a new subdirectory under `plugins/` (for example, `plugins/osgdb_<format>`).
+2. Implement an `osgDB::ReaderWriter` subclass and add its `CMakeLists.txt` targeting `${CMAKE_BINARY_DIR}/osgPlugins-3.6.5`.
+3. Register the subdirectory in [`plugins/CMakeLists.txt`](./plugins/CMakeLists.txt).
+4. Load the plugin in [`src/main.cpp`](./src/main.cpp) via `osgDB::Registry::instance()->loadLibrary("osgdb_<format>")` and add its file extension to the file dialog filter in [`src/view/MainWindow.cpp`](./src/view/MainWindow.cpp).
 
-欢迎提交Issue和Pull Request来改进项目。
+## Contributing
 
-### 贡献指南
-1. Fork本项目
-2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
-3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 创建Pull Request
+Issues and pull requests are welcome at [GitHub Issues](https://github.com/zly258/QtOsg/issues).
 
-## 更新日志
-
-### v1.0.0 (当前版本)
-- 初始版本发布
-- 支持LMB和GLTF/GLB格式
-- 基本的3D查看功能
-- 场景树和属性面板
-- 多种视图模式
-
-## 联系方式
-
-如有问题或建议，请通过以下方式联系：
-- 提交Issue：[GitHub Issues](https://github.com/zly258/QtOsg/issues)
-
-## 致谢
-
-感谢以下开源项目：
-- [Qt](https://www.qt.io/) - 跨平台应用框架
-- [OpenSceneGraph](http://www.openscenegraph.org/) - 3D图形工具包
-- [Dear ImGui](https://github.com/ocornut/imgui) - 即时模式GUI库
-- [tinygltf](https://github.com/syoyo/tinygltf) - GLTF解析库
+1. Fork the repository.
+2. Create a feature branch (`git checkout -b feature/your-change`).
+3. Commit your changes (`git commit -m "Describe your change"`).
+4. Push the branch (`git push origin feature/your-change`) and open a pull request.
