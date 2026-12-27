@@ -28,30 +28,21 @@ QtOsg（构建目标名 `LMBModelViewer`）在 Qt 5 主窗口中嵌入 OpenScene
 
 ## 架构概览
 
-```text
-┌──────────────────────────────────────────────────────────────────────┐
-│                        MainWindow (QMainWindow)                      │
-│  ┌────────────────┐  ┌──────────────────────┐  ┌──────────────────┐  │
-│  │  Scene Tree    │  │      OSGWidget       │  │ Properties Panel │  │
-│  │  (QTreeView)   │◀─│   (QOpenGLWidget)    │─▶│   (QTextEdit)    │  │
-│  └────────────────┘  │  osgViewer::Viewer   │  └──────────────────┘  │
-│                      │  Trackball / Picking │                        │
-│                      └──────────┬───────────┘                        │
-│                                 │ osgDB::readNodeFile                │
-└─────────────────────────────────┼────────────────────────────────────┘
-                                  ▼
-                    ┌───────────────────────────┐
-                    │      osgDB::Registry      │
-                    └──────┬──────┬──────┬──────┘
-                           │      │      │
-             ┌─────────────┘      │      └─────────────┐
-             ▼                    ▼                    ▼
-    ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-    │    osgdb_lmb    │  │   osgdb_gltf    │  │  OSG Built-in   │
-    │ ReaderWriterLMB │  │ReaderWriterGLTF │  │     Plugins     │
-    │   (LmbParser)   │  │ (GltfParser +   │  │ (osg/osgt/ive/  │
-    │                 │  │    tinygltf)    │  │      obj)       │
-    └─────────────────┘  └─────────────────┘  └─────────────────┘
+```mermaid
+flowchart TB
+    UI["Qt 主窗口"]
+    Tree["场景树与属性"]
+    View["OSGWidget 渲染视图"]
+    Loader["osgDB 格式注册表"]
+    LMB["LMB 读取器"]
+    GLTF["glTF / GLB 读取器"]
+    OSG["OSG 内置读取器"]
+    UI --> View
+    View <--> Tree
+    View --> Loader
+    Loader --> LMB
+    Loader --> GLTF
+    Loader --> OSG
 ```
 
 - **`src/main.cpp`**：程序入口，通过 `osgDB::Registry::instance()->loadLibrary(...)` 预加载 `osgdb_lmb` 和 `osgdb_gltf`，随后启动 `MainWindow`。

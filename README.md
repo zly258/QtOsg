@@ -28,30 +28,21 @@ QtOsg (`LMBModelViewer`) embeds an OpenSceneGraph rendering viewport inside a Qt
 
 ## Architecture
 
-```text
-┌──────────────────────────────────────────────────────────────────────┐
-│                        MainWindow (QMainWindow)                      │
-│  ┌────────────────┐  ┌──────────────────────┐  ┌──────────────────┐  │
-│  │  Scene Tree    │  │      OSGWidget       │  │ Properties Panel │  │
-│  │  (QTreeView)   │◀─│   (QOpenGLWidget)    │─▶│   (QTextEdit)    │  │
-│  └────────────────┘  │  osgViewer::Viewer   │  └──────────────────┘  │
-│                      │  Trackball / Picking │                        │
-│                      └──────────┬───────────┘                        │
-│                                 │ osgDB::readNodeFile                │
-└─────────────────────────────────┼────────────────────────────────────┘
-                                  ▼
-                    ┌───────────────────────────┐
-                    │      osgDB::Registry      │
-                    └──────┬──────┬──────┬──────┘
-                           │      │      │
-             ┌─────────────┘      │      └─────────────┐
-             ▼                    ▼                    ▼
-    ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-    │    osgdb_lmb    │  │   osgdb_gltf    │  │  OSG Built-in   │
-    │ ReaderWriterLMB │  │ReaderWriterGLTF │  │     Plugins     │
-    │   (LmbParser)   │  │ (GltfParser +   │  │ (osg/osgt/ive/  │
-    │                 │  │    tinygltf)    │  │      obj)       │
-    └─────────────────┘  └─────────────────┘  └─────────────────┘
+```mermaid
+flowchart TB
+    UI["Qt MainWindow"]
+    Tree["Scene tree and properties"]
+    View["OSGWidget / Viewer"]
+    Loader["osgDB Registry"]
+    LMB["LMB reader"]
+    GLTF["glTF / GLB reader"]
+    OSG["OSG built-in readers"]
+    UI --> View
+    View <--> Tree
+    View --> Loader
+    Loader --> LMB
+    Loader --> GLTF
+    Loader --> OSG
 ```
 
 - **`src/main.cpp`**: Preloads `osgdb_lmb` and `osgdb_gltf` via `osgDB::Registry::instance()->loadLibrary(...)` and launches `MainWindow`.
