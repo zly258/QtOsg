@@ -4,7 +4,7 @@
 
 <h1 align="center">QtOsg</h1>
 
-<p align="center">基于 Qt 5 与 OpenSceneGraph 的轻量级桌面 3D 模型浏览器，内置自定义 LMB 与 glTF/GLB 读取插件。</p>
+<p align="center"><b>轻量桌面三维模型浏览器：直接查看 GLB、LMB、OBJ 等模型，拾取节点、查属性、切换视图并监控渲染性能。</b></p>
 
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>

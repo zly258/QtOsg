@@ -4,7 +4,7 @@
 
 <h1 align="center">QtOsg</h1>
 
-<p align="center">Lightweight desktop 3D model viewer built with Qt 5 and OpenSceneGraph, with custom LMB and glTF/GLB reader plugins.</p>
+<p align="center"><b>Inspect GLB, LMB, OBJ and other 3D models on the desktop with scene-tree picking, node properties, view controls and rendering statistics.</b></p>
 
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
